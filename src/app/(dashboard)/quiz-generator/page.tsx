@@ -5,7 +5,6 @@ import Link from 'next/link'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
@@ -22,26 +21,16 @@ import {
   Award,
   BookOpen,
   ChevronRight,
-  Flame,
-  AlertCircle
+  Flame
 } from 'lucide-react'
-import { GeneratedQuiz, QuizQuestion } from '@/lib/ai-engine'
-
-const quickTopics = [
-  { name: 'Calculus Derivatives', subject: 'Mathematics' },
-  { name: 'Python Data Structures', subject: 'Computer Science' },
-  { name: 'Newton\'s Mechanics', subject: 'Physics' },
-  { name: 'Sindh & Mohenjo-daro Heritage', subject: 'Sindh Studies' },
-  { name: 'Cellular Biology & ATP', subject: 'Biology' },
-  { name: 'Periodic Table & Bonding', subject: 'Chemistry' }
-]
+import { GeneratedQuiz } from '@/lib/ai-engine'
 
 export default function QuizGeneratorPage() {
   // Config state
   const [subject, setSubject] = useState('Computer Science')
-  const [topic, setTopic] = useState('Python Data Structures')
   const [difficulty, setDifficulty] = useState<'beginner' | 'intermediate' | 'advanced'>('intermediate')
   const [numQuestions, setNumQuestions] = useState(20)
+  const [generationError, setGenerationError] = useState<string | null>(null)
 
   // Arena state
   const [quizState, setQuizState] = useState<'config' | 'loading' | 'active' | 'completed'>('config')
@@ -73,6 +62,7 @@ export default function QuizGeneratorPage() {
 
   const handleGenerateQuiz = async () => {
     setQuizState('loading')
+    setGenerationError(null)
     setSelectedAnswers({})
     setShowHint(false)
     setSubmitted(false)
@@ -90,7 +80,6 @@ export default function QuizGeneratorPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          topic: topic.trim() || 'General STEM',
           subject,
           difficulty,
           numQuestions
@@ -102,10 +91,11 @@ export default function QuizGeneratorPage() {
         setActiveQuiz(data.quiz)
         setQuizState('active')
       } else {
-        throw new Error('No questions returned')
+        throw new Error(data.error || 'No questions were returned. Please try again.')
       }
     } catch (error) {
       console.error('Quiz generation error:', error)
+      setGenerationError(error instanceof Error ? error.message : 'Quiz generation failed. Please try again.')
       setQuizState('config')
     }
   }
@@ -206,7 +196,7 @@ export default function QuizGeneratorPage() {
                 Configure Your Practice Challenge
               </CardTitle>
               <CardDescription className="text-xs sm:text-sm">
-                Select your subject, custom topic, and difficulty to generate an interactive exam test.
+                Choose a subject and difficulty to generate a focused practice test. Questions will stay within your selected subject.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -227,37 +217,6 @@ export default function QuizGeneratorPage() {
                     <SelectItem value="General Academic">General Academic Prep</SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
-
-              {/* Topic Input */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Specific Topic or Chapter</label>
-                <Input
-                  value={topic}
-                  onChange={(e) => setTopic(e.target.value)}
-                  placeholder="e.g. Binary Search Trees, Chain Rule, Newton's 2nd Law, Mohenjo-daro..."
-                  className="h-11 rounded-xl text-xs sm:text-sm"
-                />
-              </div>
-
-              {/* Quick Topic Chips */}
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Or Pick a Popular Topic</label>
-                <div className="flex flex-wrap gap-2">
-                  {quickTopics.map((qt, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => {
-                        setTopic(qt.name)
-                        setSubject(qt.subject)
-                      }}
-                      className="text-xs font-medium bg-muted/60 hover:bg-primary/10 border border-border hover:border-primary/40 text-foreground px-3 py-1.5 rounded-xl transition-all cursor-pointer"
-                    >
-                      {qt.name}
-                    </button>
-                  ))}
-                </div>
               </div>
 
               {/* Difficulty & Count */}
@@ -292,13 +251,18 @@ export default function QuizGeneratorPage() {
               </div>
             </CardContent>
             <CardFooter className="pt-2">
-              <Button
-                onClick={handleGenerateQuiz}
-                className="w-full h-12 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-sm rounded-xl shadow-lg transition-all cursor-pointer"
-              >
-                <Zap className="h-4 w-4 mr-2 text-amber-300" />
-                Generate AI Quiz & Start Challenge
-              </Button>
+              <div className="w-full space-y-3">
+                {generationError && (
+                  <p role="alert" className="text-sm text-destructive">{generationError}</p>
+                )}
+                <Button
+                  onClick={handleGenerateQuiz}
+                  className="w-full h-12 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-sm rounded-xl shadow-lg transition-all cursor-pointer"
+                >
+                  <Zap className="h-4 w-4 mr-2 text-amber-300" />
+                  Generate AI Quiz & Start Challenge
+                </Button>
+              </div>
             </CardFooter>
           </Card>
 
@@ -350,7 +314,7 @@ export default function QuizGeneratorPage() {
           </div>
           <h2 className="text-xl font-bold text-foreground">Assembling AI Practice Arena...</h2>
           <p className="text-xs sm:text-sm text-muted-foreground max-w-md mx-auto">
-            Generating curriculum-aligned questions for <strong>{topic}</strong> with pedagogical hints and automated scoring rubrics.
+            Generating fresh, curriculum-aligned <strong>{subject}</strong> questions with hints and explanations.
           </p>
           <Progress value={75} className="w-64 mx-auto h-2" />
         </Card>

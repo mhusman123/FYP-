@@ -38,10 +38,11 @@ export interface QuizQuestion {
 }
 
 export interface QuizPayload {
-  topic: string;
+  topic?: string;
   subject: string;
   difficulty: 'beginner' | 'intermediate' | 'advanced';
   numQuestions: number;
+  excludedQuestions?: string[];
 }
 
 export interface GeneratedQuiz {
@@ -557,6 +558,10 @@ function shuffleArray<T>(array: T[]): T[] {
   return arr;
 }
 
+function normalizeQuestion(question: string): string {
+  return question.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
 /**
  * Master Academic Question Bank
  */
@@ -929,24 +934,39 @@ const QUESTION_BANK: Record<string, QuizQuestion[]> = {
 /**
  * Procedural Dynamic Question Generator for 20, 35, and 50 questions
  */
-function generateProceduralQuestions(topic: string, subject: string, difficulty: string, targetCount: number): QuizQuestion[] {
+function generateProceduralQuestions(
+  subject: string,
+  difficulty: string,
+  targetCount: number,
+  excludedQuestions: string[] = []
+): QuizQuestion[] {
   const generated: QuizQuestion[] = [];
-  const lowerTopic = (topic + ' ' + subject).toLowerCase();
+  const normalizedSubject = subject.trim().toLowerCase();
+  const isMath = normalizedSubject === 'mathematics';
+  const isCS = normalizedSubject === 'computer science';
+  const isPhysics = normalizedSubject === 'physics';
+  const isChem = normalizedSubject === 'chemistry';
+  const isBio = normalizedSubject === 'biology';
+  const isSindh = normalizedSubject === 'sindh studies';
+  const isGeneral = normalizedSubject === 'general academic';
+  const excluded = new Set(excludedQuestions.map(normalizeQuestion));
+  const seen = new Set<string>(excluded);
 
+  // Only include question bank entries relevant to the selected subject
   let basePool: QuizQuestion[] = [];
-  if (lowerTopic.includes('math') || lowerTopic.includes('calculus') || lowerTopic.includes('algebra')) {
-    basePool = [...QUESTION_BANK.math, ...QUESTION_BANK.cs, ...QUESTION_BANK.physics];
-  } else if (lowerTopic.includes('cs') || lowerTopic.includes('python') || lowerTopic.includes('code') || lowerTopic.includes('computer')) {
-    basePool = [...QUESTION_BANK.cs, ...QUESTION_BANK.math, ...QUESTION_BANK.sindh];
-  } else if (lowerTopic.includes('physics') || lowerTopic.includes('mechanic')) {
-    basePool = [...QUESTION_BANK.physics, ...QUESTION_BANK.math, ...QUESTION_BANK.chem];
-  } else if (lowerTopic.includes('chem')) {
-    basePool = [...QUESTION_BANK.chem, ...QUESTION_BANK.bio, ...QUESTION_BANK.physics];
-  } else if (lowerTopic.includes('bio') || lowerTopic.includes('med')) {
-    basePool = [...QUESTION_BANK.bio, ...QUESTION_BANK.chem, ...QUESTION_BANK.physics];
-  } else if (lowerTopic.includes('sindh') || lowerTopic.includes('heritage') || lowerTopic.includes('history')) {
-    basePool = [...QUESTION_BANK.sindh, ...QUESTION_BANK.cs, ...QUESTION_BANK.bio];
-  } else {
+  if (isMath) {
+    basePool = [...QUESTION_BANK.math];
+  } else if (isCS) {
+    basePool = [...QUESTION_BANK.cs];
+  } else if (isPhysics) {
+    basePool = [...QUESTION_BANK.physics];
+  } else if (isChem) {
+    basePool = [...QUESTION_BANK.chem];
+  } else if (isBio) {
+    basePool = [...QUESTION_BANK.bio];
+  } else if (isSindh) {
+    basePool = [...QUESTION_BANK.sindh];
+  } else if (isGeneral) {
     basePool = [
       ...QUESTION_BANK.cs,
       ...QUESTION_BANK.math,
@@ -957,82 +977,176 @@ function generateProceduralQuestions(topic: string, subject: string, difficulty:
     ];
   }
 
-  basePool = shuffleArray(basePool);
-  generated.push(...basePool);
+  for (const question of shuffleArray(basePool)) {
+    const normalized = normalizeQuestion(question.question);
+    if (!seen.has(normalized)) {
+      generated.push(question);
+      seen.add(normalized);
+    }
+  }
 
   let variationIdx = 1;
-  while (generated.length < targetCount) {
+  while (generated.length < targetCount && variationIdx <= 5000) {
     const seed = Math.floor(Math.random() * 1000) + variationIdx;
     const a = (seed % 9) + 2;
     const b = (seed % 7) + 3;
     const c = (seed % 5) + 1;
+    const generatedThisRound: QuizQuestion[] = [];
 
-    generated.push({
-      id: `proc-calc-${variationIdx}-${Date.now()}`,
-      question: `Evaluate the derivative: If f(x) = ${a}x^${b} - ${c}x + 12, what is f'(x)?`,
-      options: [
-        `${a * b}x^${b - 1} - ${c}`,
-        `${a}x^${b - 1} - ${c}`,
-        `${a * b}x^${b} - ${c}`,
-        `${a * b}x^${b - 1} + ${c}`
-      ],
-      correctIndex: 0,
-      explanation: `Using power rule: d/dx(${a}x^${b}) = ${a * b}x^${b - 1} and d/dx(-${c}x) = -${c}.`,
-      hint: `Multiply coefficient by exponent: ${a} * ${b}.`,
-      topic: 'Calculus Differentiation'
-    });
+    if (isMath || isGeneral) {
+      generatedThisRound.push({
+        id: `proc-calc-${variationIdx}-${Date.now()}`,
+        question: `Evaluate the derivative: If f(x) = ${a}x^${b} - ${c}x + 12, what is f'(x)?`,
+        options: [
+          `${a * b}x^${b - 1} - ${c}`,
+          `${a}x^${b - 1} - ${c}`,
+          `${a * b}x^${b} - ${c}`,
+          `${a * b}x^${b - 1} + ${c}`
+        ],
+        correctIndex: 0,
+        explanation: `Using power rule: d/dx(${a}x^${b}) = ${a * b}x^${b - 1} and d/dx(-${c}x) = -${c}.`,
+        hint: `Multiply coefficient by exponent: ${a} * ${b}.`,
+        topic: 'Calculus Differentiation'
+      });
+    }
 
-    const mass = (seed % 10) + 2;
-    const accel = (seed % 8) + 2;
-    const force = mass * accel;
-    generated.push({
-      id: `proc-phy-${variationIdx}-${Date.now()}`,
-      question: `A net force of ${force} N acts on a mass of ${mass} kg. What is the resulting acceleration?`,
-      options: [
-        `${accel} m/s²`,
-        `${accel * 2} m/s²`,
-        `${Math.max(1, accel - 2)} m/s²`,
-        `${force * mass} m/s²`
-      ],
-      correctIndex: 0,
-      explanation: `From Newton's Second Law: a = F / m = ${force} N / ${mass} kg = ${accel} m/s².`,
-      hint: `Use formula a = F / m.`,
-      topic: 'Newtonian Dynamics'
-    });
+    if (isPhysics || isGeneral) {
+      const mass = (seed % 97) + 2;
+      const accel = (Math.floor(seed / 7) % 38) + 2;
+      const force = mass * accel;
+      generatedThisRound.push({
+        id: `proc-phy-${variationIdx}-${Date.now()}`,
+        question: `A net force of ${force} N acts on a mass of ${mass} kg. What is the resulting acceleration?`,
+        options: [
+          `${accel} m/sÂ²`,
+          `${accel * 2} m/sÂ²`,
+          `${Math.max(1, accel - 2)} m/sÂ²`,
+          `${force * mass} m/sÂ²`
+        ],
+        correctIndex: 0,
+        explanation: `From Newton's Second Law: a = F / m = ${force} N / ${mass} kg = ${accel} m/sÂ².`,
+        hint: `Use formula a = F / m.`,
+        topic: 'Newtonian Dynamics'
+      });
+    }
 
-    const n = Math.pow(2, (seed % 4) + 4);
-    generated.push({
-      id: `proc-cs-${variationIdx}-${Date.now()}`,
-      question: `In a balanced Binary Search Tree containing ${n} sorted nodes, what is the maximum number of comparisons to find a target?`,
-      options: [
-        `${Math.round(Math.log2(n))} comparisons (O(log n))`,
-        `${n} comparisons (O(n))`,
-        `1 comparison (O(1))`,
-        `${n * 2} comparisons`
-      ],
-      correctIndex: 0,
-      explanation: `Binary search halves the search space at each level: log2(${n}) = ${Math.round(Math.log2(n))}.`,
-      hint: `Calculate log base 2 of ${n}.`,
-      topic: 'Algorithms & Complexity'
-    });
+    if (isCS || isGeneral) {
+      const n = (seed % 990) + 10;
+      generatedThisRound.push({
+        id: `proc-cs-${variationIdx}-${Date.now()}`,
+        question: `A linear search checks a list of ${n} items for a value that is not present. How many comparisons does it make in the worst case?`,
+        options: [
+          `${n} comparisons (O(n))`,
+          `${n - 1} comparisons`,
+          `${Math.ceil(Math.log2(n))} comparisons (O(log n))`,
+          '1 comparison (O(1))'
+        ],
+        correctIndex: 0,
+        explanation: `A linear search checks each item in sequence. For a missing value, it checks all ${n} items.`,
+        hint: 'For a missing value, count how many items the algorithm must inspect.',
+        topic: 'Algorithms & Complexity'
+      });
+    }
 
-    const moles = (seed % 4) + 1;
-    generated.push({
-      id: `proc-chem-${variationIdx}-${Date.now()}`,
-      question: `How many grams are present in ${moles} mole(s) of Water (H₂O)? (Atomic masses: H=1, O=16)`,
-      options: [
-        `${moles * 18} grams`,
-        `${moles * 16} grams`,
-        `${moles * 20} grams`,
-        `${moles * 32} grams`
-      ],
-      correctIndex: 0,
-      explanation: `Molar mass of H₂O = 2(1) + 16 = 18 g/mol. Mass = ${moles} mol * 18 g/mol = ${moles * 18} g.`,
-      hint: `Mass = moles * molar mass (18 g/mol for H₂O).`,
-      topic: 'Stoichiometry'
-    });
+    if (isChem) {
+      const moles = (seed % 97) + 1;
+      const compounds = [
+        { name: 'water (H₂O)', molarMass: 18 },
+        { name: 'carbon dioxide (CO₂)', molarMass: 44 },
+        { name: 'sodium chloride (NaCl)', molarMass: 58.5 },
+        { name: 'oxygen gas (O₂)', molarMass: 32 }
+      ];
+      const compound = compounds[Math.floor(seed / 97) % compounds.length];
+      const mass = moles * compound.molarMass;
+      generatedThisRound.push({
+        id: `proc-chem-${variationIdx}-${Date.now()}`,
+        question: `Using a molar mass of ${compound.molarMass} g/mol, what is the mass of ${moles} mol of ${compound.name}?`,
+        options: [
+          `${mass} g`,
+          `${mass + compound.molarMass} g`,
+          `${Math.max(1, mass - compound.molarMass)} g`,
+          `${moles + compound.molarMass} g`
+        ],
+        correctIndex: 0,
+        explanation: `Mass = amount in moles × molar mass = ${moles} × ${compound.molarMass} = ${mass} g.`,
+        hint: 'Multiply the amount in moles by the molar mass.',
+        topic: 'Stoichiometry'
+      });
+    }
+
+    if (isBio) {
+      const nucleotideCount = (seed % 97) + 4;
+      const basePairs = (seed % 89) + 3;
+      const parentCells = (seed % 48) + 2;
+      const allele = String.fromCharCode(65 + (seed % 26));
+      const recessiveAllele = allele.toLowerCase();
+      const templates = [
+        {
+          question: `A DNA molecule contains ${basePairs} base pairs. How many nucleotides does it contain in total?`,
+          answer: `${basePairs * 2} nucleotides`,
+          distractors: [`${basePairs} nucleotides`, `${basePairs + 2} nucleotides`, `${basePairs * 4} nucleotides`],
+          explanation: `Each base pair consists of two nucleotides, so ${basePairs} base pairs contain ${basePairs * 2} nucleotides.`,
+          hint: 'Each base pair is made of one nucleotide on each DNA strand.',
+          topic: 'Genetics'
+        },
+        {
+          question: `${parentCells} parent cells each complete mitosis. How many daughter cells are produced in total?`,
+          answer: `${parentCells * 2} daughter cells`,
+          distractors: [`${parentCells} daughter cells`, `${parentCells * 4} daughter cells`, `${parentCells + 2} daughter cells`],
+          explanation: `Each parent cell produces two daughter cells by mitosis, so ${parentCells} parent cells produce ${parentCells * 2}.`,
+          hint: 'Mitosis is one cell division, unlike meiosis.',
+          topic: 'Cell Biology'
+        },
+        {
+          question: `A DNA strand has ${nucleotideCount} nucleotides. How many complementary nucleotides are needed to form its paired strand?`,
+          answer: `${nucleotideCount} nucleotides`,
+          distractors: [`${nucleotideCount * 2} nucleotides`, `${nucleotideCount - 1} nucleotides`, `${nucleotideCount + 2} nucleotides`],
+          explanation: 'Every nucleotide on one strand pairs with one complementary nucleotide on the other strand.',
+          hint: 'DNA base pairing is one-to-one: A pairs with T, and C pairs with G.',
+          topic: 'Genetics'
+        },
+        {
+          question: `In a cross between two heterozygous parents (${allele}${recessiveAllele} × ${allele}${recessiveAllele}), what is the probability of homozygous recessive offspring?`,
+          answer: '25%',
+          distractors: ['0%', '50%', '75%'],
+          explanation: 'The possible genotypes are AA, Aa, Aa, and aa; one of four is aa, giving 25%.',
+          hint: 'Use a Punnett square to list the four equally likely combinations.',
+          topic: 'Genetics'
+        },
+        {
+          question: `A coding sequence contains ${nucleotideCount * 3} nucleotides. How many complete codons does it contain?`,
+          answer: `${nucleotideCount} codons`,
+          distractors: [`${nucleotideCount * 3} codons`, `${nucleotideCount + 3} codons`, `${nucleotideCount - 1} codons`],
+          explanation: `A codon consists of three nucleotides, so ${nucleotideCount * 3} nucleotides form ${nucleotideCount} codons.`,
+          hint: 'Divide the nucleotide count by three.',
+          topic: 'Molecular Biology'
+        }
+      ];
+      const template = templates[(variationIdx - 1) % templates.length];
+      generatedThisRound.push({
+        id: `proc-bio-${variationIdx}-${Date.now()}`,
+        question: template.question,
+        options: [template.answer, ...template.distractors],
+        correctIndex: 0,
+        explanation: template.explanation,
+        hint: template.hint,
+        topic: template.topic
+      });
+    }
+
+    for (const question of generatedThisRound) {
+      const normalized = normalizeQuestion(question.question);
+      if (!seen.has(normalized)) {
+        generated.push(question);
+        seen.add(normalized);
+      }
+    }
 
     variationIdx++;
+  }
+
+  if (generated.length < targetCount) {
+    throw new Error(`Not enough new ${subject} questions are available. Try a different subject or contact your administrator.`);
   }
 
   const randomized = shuffleArray(generated);
@@ -1055,14 +1169,22 @@ function generateProceduralQuestions(topic: string, subject: string, difficulty:
  * Generate intelligent structured Quiz (20, 35, 50 questions with randomization)
  */
 export async function generateEducationalQuiz(payload: QuizPayload): Promise<GeneratedQuiz> {
-  const { topic, subject, difficulty, numQuestions = 20 } = payload;
-  const cleanTopic = topic.trim() || 'General STEM & Technology';
+  const { subject, difficulty, numQuestions = 20, excludedQuestions = [] } = payload;
+  const cleanSubject = subject.trim();
+  const cleanTopic = `${cleanSubject} Curriculum`;
   const targetCount = Math.max(20, Math.min(50, numQuestions));
+  const excluded = new Set(excludedQuestions.map(normalizeQuestion));
 
-  if (GEMINI_API_KEY && GEMINI_API_KEY.length > 8 && targetCount <= 20) {
+  if (LLM_API_KEY && LLM_API_KEY.length > 5) {
     try {
-      const prompt = `Generate exactly ${targetCount} diverse, high-yield multiple-choice questions for subject "${subject}", topic "${cleanTopic}", difficulty "${difficulty}".
-Return strictly a valid JSON array of objects with schema:
+      const recentExclusions = excludedQuestions.slice(-150);
+      const prompt = `Create exactly ${targetCount} high-quality, exam-relevant multiple-choice questions for the subject "${cleanSubject}" at "${difficulty}" difficulty.
+
+STRICT SUBJECT BOUNDARY: Every question, answer, explanation, hint, and topic label must be about ${cleanSubject} only. Do not include questions from mathematics, computer science, biology, chemistry, physics, or other subjects unless that subject is exactly "${cleanSubject}".
+Make questions distinct from each other, cover a balanced range of important concepts within the selected subject, and ensure each answer is factually correct. Use four plausible answer choices and exactly one correct answer. Do not repeat, paraphrase, or lightly modify any excluded question.
+Excluded question stems: ${JSON.stringify(recentExclusions)}
+
+Return only a valid JSON array using this schema:
 [
   {
     "id": "q1",
@@ -1071,57 +1193,111 @@ Return strictly a valid JSON array of objects with schema:
     "correctIndex": 0,
     "explanation": "Detailed explanation of why the correct option is right.",
     "hint": "Helpful hint for the student",
-    "topic": "${cleanTopic}"
+    "topic": "a relevant topic within ${cleanSubject}"
   }
 ]
-No markdown wrapping, only valid JSON.`;
+No markdown, commentary, or text outside the JSON array.`;
 
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI_API_KEY}`;
-      const res = await fetch(url, {
+      const res = await fetch(`${LLM_BASE_URL}/chat/completions`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${LLM_API_KEY}`
+        },
         body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.8 }
-        })
+          model: LLM_MODEL,
+          messages: [
+            { role: 'system', content: 'You are an expert assessment writer. Follow the subject boundary and output schema exactly. Produce reliable, unambiguous educational questions.' },
+            { role: 'user', content: prompt }
+          ],
+          temperature: 0.45,
+          max_tokens: 9000
+        }),
+        signal: AbortSignal.timeout(60000)
       });
 
       if (res.ok) {
         const data = await res.json();
-        let rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        let rawText = String(data.choices?.[0]?.message?.content || '');
         rawText = rawText.replace(/```json/g, '').replace(/```/g, '').trim();
-        const parsed = JSON.parse(rawText);
-        if (Array.isArray(parsed) && parsed.length >= targetCount) {
-          return {
-            id: `quiz-${Date.now()}`,
-            title: `${cleanTopic} Challenge`,
-            subject,
-            topic: cleanTopic,
-            difficulty,
-            totalPoints: targetCount * 25,
-            questions: parsed.slice(0, targetCount).map((q: any, idx: number) => ({
-              id: q.id || `q-${idx + 1}`,
-              question: q.question,
-              options: q.options || ['Option A', 'Option B', 'Option C', 'Option D'],
-              correctIndex: typeof q.correctIndex === 'number' ? q.correctIndex : 0,
-              explanation: q.explanation || 'Great comprehension of this topic!',
-              hint: q.hint || 'Review the foundational principles in this unit.',
-              topic: cleanTopic
-            }))
-          };
+        const parsed: unknown = JSON.parse(rawText);
+        if (Array.isArray(parsed)) {
+          const seen = new Set(excluded);
+          const questions: QuizQuestion[] = [];
+
+          for (const [idx, item] of parsed.entries()) {
+            if (
+              !item ||
+              typeof item !== 'object' ||
+              !('question' in item) ||
+              !('options' in item) ||
+              !('correctIndex' in item) ||
+              !('explanation' in item) ||
+              !('hint' in item)
+            ) {
+              continue;
+            }
+
+            const candidate = item as Record<string, unknown>;
+            const question = typeof candidate.question === 'string' ? candidate.question.trim() : '';
+            const options = candidate.options;
+            const correctIndex = candidate.correctIndex;
+            const normalized = normalizeQuestion(question);
+            if (
+              question.length < 10 ||
+              !Array.isArray(options) ||
+              options.length !== 4 ||
+              !options.every((option) => typeof option === 'string' && option.trim().length > 0) ||
+              new Set(options.map((option) => String(option).trim().toLowerCase())).size !== 4 ||
+              typeof correctIndex !== 'number' ||
+              !Number.isInteger(correctIndex) ||
+              correctIndex < 0 ||
+              correctIndex > 3 ||
+              typeof candidate.explanation !== 'string' ||
+              candidate.explanation.trim().length === 0 ||
+              typeof candidate.hint !== 'string' ||
+              candidate.hint.trim().length === 0 ||
+              seen.has(normalized)
+            ) {
+              continue;
+            }
+
+            seen.add(normalized);
+            questions.push({
+              id: typeof candidate.id === 'string' ? candidate.id : `q-${idx + 1}`,
+              question,
+              options: options.map((option) => String(option)),
+              correctIndex,
+              explanation: candidate.explanation,
+              hint: candidate.hint,
+              topic: typeof candidate.topic === 'string' ? candidate.topic : cleanSubject
+            });
+          }
+
+          if (questions.length >= targetCount) {
+            return {
+              id: `quiz-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+              title: `${cleanSubject} Practice Challenge`,
+              subject: cleanSubject,
+              topic: cleanTopic,
+              difficulty,
+              totalPoints: targetCount * 25,
+              questions: questions.slice(0, targetCount)
+            };
+          }
         }
       }
     } catch (e) {
-      console.warn('[AIEngine] LLM quiz notice, using procedural multi-domain generator:', e);
+      console.warn('[AIEngine] LLM quiz notice, using subject-specific question generator:', e);
     }
   }
 
-  const questions = generateProceduralQuestions(cleanTopic, subject, difficulty, targetCount);
+  const questions = generateProceduralQuestions(cleanSubject, difficulty, targetCount, excludedQuestions);
 
   return {
     id: `quiz-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-    title: `${cleanTopic} Arena Challenge`,
-    subject,
+    title: `${cleanSubject} Practice Challenge`,
+    subject: cleanSubject,
     topic: cleanTopic,
     difficulty,
     totalPoints: questions.length * 25,
